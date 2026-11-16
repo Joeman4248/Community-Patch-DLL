@@ -981,6 +981,9 @@ void CvLuaPlayer::PushMethods(lua_State* L, int t)
 	Method(IsDoFMessageTooSoon);
 	Method(IsDoF);
 	Method(GetDoFCounter);
+	Method(SetWarTargetHint);
+	Method(GetWarTargetHint);
+	Method(ClearWarTargetHint);
 	Method(IsPlayerDoFWithAnyFriend);
 	Method(IsPlayerDoFWithAnyEnemy);
 	Method(IsPlayerDenouncedFriend);
@@ -11548,6 +11551,50 @@ int CvLuaPlayer::lIsDoF(lua_State* L)
 
 	lua_pushboolean(L, bTooSoon);
 	return 1;
+}
+//------------------------------------------------------------------------------
+// House rule (AI_WAR_TARGET_HINTS)
+//bool, string SetWarTargetHint(PlayerTypes eFromPlayer, int iX, int iY);
+int CvLuaPlayer::lSetWarTargetHint(lua_State* L)
+{
+	CvPlayerAI* pkPlayer = GetInstance(L);
+	const PlayerTypes eFromPlayer = (PlayerTypes) luaL_checkint(L, 2);
+	const int iX = luaL_checkint(L, 3);
+	const int iY = luaL_checkint(L, 4);
+
+	CvString strReason;
+	const bool bAccepted = pkPlayer->GetMilitaryAI()->SetWarTargetHint(eFromPlayer, iX, iY, strReason);
+
+	lua_pushboolean(L, bAccepted);
+	lua_pushstring(L, strReason.c_str());
+	return 2;
+}
+//------------------------------------------------------------------------------
+//PlayerTypes, int, int, int GetWarTargetHint(); nil if there is no active hint
+int CvLuaPlayer::lGetWarTargetHint(lua_State* L)
+{
+	CvPlayerAI* pkPlayer = GetInstance(L);
+	CvMilitaryAI* pMilitaryAI = pkPlayer->GetMilitaryAI();
+	if (!pMilitaryAI->ValidateWarTargetHint() || pMilitaryAI->GetWarTargetHintCity() == NULL)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const CvGame::WarTargetHint& kHint = GC.getGame().GetWarTargetHint(pkPlayer->GetID());
+	lua_pushinteger(L, kHint.iFromPlayer);
+	lua_pushinteger(L, kHint.iX);
+	lua_pushinteger(L, kHint.iY);
+	lua_pushinteger(L, pMilitaryAI->GetWarTargetHintTurnsLeft());
+	return 4;
+}
+//------------------------------------------------------------------------------
+//void ClearWarTargetHint();
+int CvLuaPlayer::lClearWarTargetHint(lua_State* L)
+{
+	CvPlayerAI* pkPlayer = GetInstance(L);
+	pkPlayer->GetMilitaryAI()->ClearWarTargetHint("cleared from Lua");
+	return 0;
 }
 //------------------------------------------------------------------------------
 int CvLuaPlayer::lGetDoFCounter(lua_State* L)

@@ -816,10 +816,26 @@ public:
 	bool AddUIAddinToMPMP(const char* szUIFileName, const char* szAddinFileName);
 	CvString GetModFromIdAndVersion(const string& refcstrRootDirectory,const string& modName, const string& id, const string& version);
 
+	// House rule (AI_WAR_TARGET_HINTS): a war target city hinted to an AI major by a human ally.
+	// Stored here, not in CvMilitaryAI, because CvGame reads the save version header first.
+	struct WarTargetHint
+	{
+		int iFromPlayer;	// NO_PLAYER = no hint
+		int iX;
+		int iY;
+		int iTurnGiven;
+		int iTargetOwner;	// owner of the city when hinted; an owner change clears the hint
+	};
+	const WarTargetHint& GetWarTargetHint(PlayerTypes eAIPlayer) const;
+	void SetWarTargetHint(PlayerTypes eAIPlayer, PlayerTypes eFromPlayer, int iX, int iY, int iTurnGiven, PlayerTypes eTargetOwner);
+	void ClearWarTargetHint(PlayerTypes eAIPlayer);
+
 protected:
 
 	// Resolves m_intGameId from m_strGameId via the local stats.db uuid_dictionary. No-op when logging is off.
 	void resolveGameDatabaseId();
+
+	WarTargetHint m_aWarTargetHints[MAX_MAJOR_CIVS];
 
 	// exe things
 	CvBinType m_eExeBinType;

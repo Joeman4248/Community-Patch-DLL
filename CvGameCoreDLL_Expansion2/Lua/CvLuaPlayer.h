@@ -1056,6 +1056,9 @@ protected:
 	static int lIsDoFMessageTooSoon(lua_State* L);
 	static int lIsDoF(lua_State* L);
 	static int lGetDoFCounter(lua_State* L);
+	static int lSetWarTargetHint(lua_State* L);
+	static int lGetWarTargetHint(lua_State* L);
+	static int lClearWarTargetHint(lua_State* L);
 	static int lIsPlayerDoFWithAnyFriend(lua_State* L);
 	static int lIsPlayerDoFWithAnyEnemy(lua_State* L);
 	static int lIsPlayerDenouncedFriend(lua_State* L);

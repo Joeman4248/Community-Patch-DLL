@@ -494,6 +494,9 @@ void CvMilitaryAI::DoTurn()
 	UpdateMilitaryStrategies();
 	UpdateWarType();
 
+	// House rule: drop a war target hint that expired or whose city or war is gone
+	ValidateWarTargetHint();
+
 	//do this also for humans because AI relies on the data!
 	UpdateAttackTargets();
 
@@ -806,6 +809,169 @@ bool CvMilitaryAI::IsPlayerValid(PlayerTypes eOtherPlayer) const
 		return false;
 
 	return m_pPlayer->GetDiplomacyAI()->IsPlayerValid(eOtherPlayer);
+}
+
+// House rule (AI_WAR_TARGET_HINTS): war target hints from a human ally
+static const int WAR_TARGET_HINT_TURNS = 15;
+static const int WAR_TARGET_HINT_BONUS_PERCENT = 300; // multiplies the target's desirability
+
+void CvMilitaryAI::LogWarTargetHint(const CvString& strMsg) const
+{
+	if (!GC.getLogging() || !GC.getAILogging())
+		return;
+
+	CvString playerName = m_pPlayer->getCivilizationShortDescription();
+	FILogFile* pLog = LOGFILEMGR.GetLog(GetLogFileName(playerName), FILogFile::kDontTimeStamp);
+	if (pLog)
+		pLog->Msg(CvString::format("%03d, %s, %s", GC.getGame().getElapsedGameTurns(), m_pPlayer->getCivilizationShortDescription(), strMsg.c_str()).c_str());
+}
+
+/// Would we take a war target hint for this city from this player? Fills strReason when not.
+bool CvMilitaryAI::CanAcceptWarTargetHint(PlayerTypes eFromPlayer, const CvCity* pCity, CvString& strReason) const
+{
+	if (!MOD_AI_WAR_TARGET_HINTS)
+	{
+		strReason = "the AI_WAR_TARGET_HINTS option is off";
+		return false;
+	}
+	if (!m_pPlayer->isAlive() || !m_pPlayer->isMajorCiv() || m_pPlayer->isHuman())
+	{
+		strReason = "only a living AI major civ takes war target hints";
+		return false;
+	}
+	if (eFromPlayer < 0 || eFromPlayer >= MAX_MAJOR_CIVS || eFromPlayer == m_pPlayer->GetID() || !GET_PLAYER(eFromPlayer).isAlive() || !GET_PLAYER(eFromPlayer).isHuman())
+	{
+		strReason = "the hint must come from a living human player";
+		return false;
+	}
+	if (pCity == NULL)
+	{
+		strReason = "there is no city at that plot";
+		return false;
+	}
+
+	TeamTypes eOurTeam = m_pPlayer->getTeam();
+	TeamTypes eFromTeam = GET_PLAYER(eFromPlayer).getTeam();
+	TeamTypes eTargetTeam = pCity->getTeam();
+	if (eTargetTeam == eOurTeam || eTargetTeam == eFromTeam)
+	{
+		strReason = "that city belongs to one of you";
+		return false;
+	}
+
+	CvDiplomacyAI* pDiplo = m_pPlayer->GetDiplomacyAI();
+	if (!pDiplo->IsVassal(eFromPlayer))
+	{
+		if (!pDiplo->IsDoFAccepted(eFromPlayer) && !pDiplo->IsHasDefensivePact(eFromPlayer))
+		{
+			strReason = "the AI is not your vassal and has no Declaration of Friendship or defensive pact with you";
+			return false;
+		}
+		if (pDiplo->GetCivApproach(eFromPlayer) != CIV_APPROACH_FRIENDLY)
+		{
+			strReason = "the AI's approach toward you is not friendly";
+			return false;
+		}
+	}
+
+	if (!GET_TEAM(eOurTeam).isAtWar(eTargetTeam) || !GET_TEAM(eFromTeam).isAtWar(eTargetTeam))
+	{
+		strReason = "both of you must be at war with that city's owner";
+		return false;
+	}
+	if (!pCity->plot()->isRevealed(eOurTeam))
+	{
+		strReason = "the AI has not found that city yet";
+		return false;
+	}
+
+	return true;
+}
+
+/// A human ally asks us to attack the city at (iX, iY). Replaces any earlier hint.
+bool CvMilitaryAI::SetWarTargetHint(PlayerTypes eFromPlayer, int iX, int iY, CvString& strReason)
+{
+	CvPlot* pPlot = GC.getMap().plot(iX, iY);
+	CvCity* pCity = pPlot ? pPlot->getPlotCity() : NULL;
+
+	bool bAccepted = CanAcceptWarTargetHint(eFromPlayer, pCity, strReason);
+	if (bAccepted)
+	{
+		GC.getGame().SetWarTargetHint(m_pPlayer->GetID(), eFromPlayer, iX, iY, GC.getGame().getGameTurn(), pCity->getOwner());
+		strReason = "accepted";
+	}
+
+	CvString strFrom = (eFromPlayer >= 0 && eFromPlayer < MAX_PLAYERS) ? GET_PLAYER(eFromPlayer).getCivilizationShortDescription() : "invalid player";
+	LogWarTargetHint(CvString::format("war target hint from %s: %s (%d:%d) %s: %s",
+		strFrom.c_str(), pCity ? pCity->getNameNoSpace().c_str() : "no city", iX, iY, bAccepted ? "accepted" : "refused", strReason.c_str()));
+
+	return bAccepted;
+}
+
+void CvMilitaryAI::ClearWarTargetHint(const char* szReason)
+{
+	if (m_pPlayer->GetID() < 0 || m_pPlayer->GetID() >= MAX_MAJOR_CIVS)
+		return;
+	if (GC.getGame().GetWarTargetHint(m_pPlayer->GetID()).iFromPlayer == NO_PLAYER)
+		return;
+
+	GC.getGame().ClearWarTargetHint(m_pPlayer->GetID());
+	LogWarTargetHint(CvString::format("war target hint cleared: %s", szReason));
+}
+
+/// Clears the hint if it expired, its city changed owner or the war ended. True if a hint is still active.
+bool CvMilitaryAI::ValidateWarTargetHint()
+{
+	if (m_pPlayer->GetID() < 0 || m_pPlayer->GetID() >= MAX_MAJOR_CIVS)
+		return false;
+
+	const CvGame::WarTargetHint& kHint = GC.getGame().GetWarTargetHint(m_pPlayer->GetID());
+	if (kHint.iFromPlayer == NO_PLAYER)
+		return false;
+
+	PlayerTypes eFromPlayer = (PlayerTypes)kHint.iFromPlayer;
+	CvPlot* pPlot = GC.getMap().plot(kHint.iX, kHint.iY);
+	CvCity* pCity = pPlot ? pPlot->getPlotCity() : NULL;
+
+	if (GC.getGame().getGameTurn() - kHint.iTurnGiven >= WAR_TARGET_HINT_TURNS)
+		ClearWarTargetHint("expired");
+	else if (!m_pPlayer->isAlive() || eFromPlayer < 0 || eFromPlayer >= MAX_MAJOR_CIVS || !GET_PLAYER(eFromPlayer).isAlive())
+		ClearWarTargetHint("a player is gone");
+	else if (pCity == NULL || pCity->getOwner() != (PlayerTypes)kHint.iTargetOwner)
+		ClearWarTargetHint("the city changed owner");
+	else if (!GET_TEAM(m_pPlayer->getTeam()).isAtWar(pCity->getTeam()) || !GET_TEAM(GET_PLAYER(eFromPlayer).getTeam()).isAtWar(pCity->getTeam()))
+		ClearWarTargetHint("the war ended");
+	else
+		return true;
+
+	return false;
+}
+
+/// The hinted city, or NULL when there is no usable hint (option off, expired, owner changed)
+CvCity* CvMilitaryAI::GetWarTargetHintCity() const
+{
+	if (!MOD_AI_WAR_TARGET_HINTS || m_pPlayer->GetID() < 0 || m_pPlayer->GetID() >= MAX_MAJOR_CIVS)
+		return NULL;
+
+	const CvGame::WarTargetHint& kHint = GC.getGame().GetWarTargetHint(m_pPlayer->GetID());
+	if (kHint.iFromPlayer == NO_PLAYER || GC.getGame().getGameTurn() - kHint.iTurnGiven >= WAR_TARGET_HINT_TURNS)
+		return NULL;
+
+	CvPlot* pPlot = GC.getMap().plot(kHint.iX, kHint.iY);
+	CvCity* pCity = pPlot ? pPlot->getPlotCity() : NULL;
+	if (pCity == NULL || pCity->getOwner() != (PlayerTypes)kHint.iTargetOwner)
+		return NULL;
+
+	return pCity;
+}
+
+int CvMilitaryAI::GetWarTargetHintTurnsLeft() const
+{
+	if (GetWarTargetHintCity() == NULL)
+		return 0;
+
+	const CvGame::WarTargetHint& kHint = GC.getGame().GetWarTargetHint(m_pPlayer->GetID());
+	return max(0, kHint.iTurnGiven + WAR_TARGET_HINT_TURNS - GC.getGame().getGameTurn());
 }
 
 size_t CvMilitaryAI::UpdateAttackTargets()
@@ -1246,6 +1412,19 @@ int CvMilitaryAI::ScoreAttackTarget(const CvAttackTarget& target)
 					break;
 				}
 			}
+		}
+	}
+
+	// House rule: a city hinted by a human ally gets a strong but bounded bonus. Targets the checks above
+	// dropped (no approach, bad path) stay out, and there is no bonus while we are losing against its owner.
+	if (pTargetCity == GetWarTargetHintCity())
+	{
+		PlayerTypes eTargetOwner = pTargetCity->getOwner();
+		bool bLosing = GET_PLAYER(eTargetOwner).isMajorCiv() && m_pPlayer->GetDiplomacyAI()->GetWarState(eTargetOwner) < WAR_STATE_TROUBLED;
+		if (!bLosing)
+		{
+			fDesirability *= WAR_TARGET_HINT_BONUS_PERCENT;
+			fDesirability /= 100;
 		}
 	}
 
@@ -2411,10 +2590,16 @@ void CvMilitaryAI::UpdateOperations()
 	CvCity* pThreatenedCoastalCityA = coastCities.size()<1 ? NULL : coastCities[0];
 	CvCity* pThreatenedCoastalCityB = coastCities.size()<2 ? NULL : coastCities[1];
 
+	// House rule: handle the owner of a hinted war target first, so its attack gets the free units
+	CvCity* pHintCity = GetWarTargetHintCity();
+	PlayerTypes eHintOwner = pHintCity ? pHintCity->getOwner() : NO_PLAYER;
+
 	// Are any of our strategies inappropriate given the type of war we are fighting
-	for (int iPlayerLoop = 0; iPlayerLoop < MAX_PLAYERS; iPlayerLoop++)
+	for (int iPlayerLoop = -1; iPlayerLoop < MAX_PLAYERS; iPlayerLoop++)
 	{
-		PlayerTypes eLoopPlayer = (PlayerTypes) iPlayerLoop;
+		PlayerTypes eLoopPlayer = iPlayerLoop < 0 ? eHintOwner : (PlayerTypes) iPlayerLoop;
+		if (eLoopPlayer == NO_PLAYER || (iPlayerLoop >= 0 && eLoopPlayer == eHintOwner))
+			continue;
 
 		// Is this a player we have relations with?
 		if(eLoopPlayer != m_pPlayer->GetID() && IsPlayerValid(eLoopPlayer))

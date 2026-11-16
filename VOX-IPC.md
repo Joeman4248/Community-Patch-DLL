@@ -136,6 +136,30 @@ Not part of the IPC port; a gameplay change. In `CvBuilderTaskingAI::AddRouteDir
 automated workers never build railroads and never replace a route with a lesser one (railroad → road).
 AI players are unchanged. Workers still repair pillaged railroads (`AddRepairRouteDirective`).
 
+## House rule: war target hints for allied AIs (2026-11-15, branch `ai-target-hints`)
+
+Not part of the IPC port; a gameplay change behind the CustomModOptions row `AI_WAR_TARGET_HINTS`
+(default 0, in `NewCustomModOptions.xml`). A human can point an allied AI at one enemy city, and that AI's
+military planning favours it.
+
+- **Lua:** `Players[ai]:SetWarTargetHint(fromPlayer, x, y)` returns `true, "accepted"` or `false, reason`.
+  `Players[ai]:GetWarTargetHint()` returns `fromPlayer, x, y, turnsLeft`, or `nil` with no active hint.
+  `Players[ai]:ClearWarTargetHint()` drops it. A new hint replaces the old one (one per AI).
+- **Who can hint:** a living human, to an AI major that is their vassal (always accepts), or that has a
+  Declaration of Friendship or defensive pact with them and whose approach toward them is Friendly. The city
+  must belong to a team both are at war with, and the AI must have seen it.
+- **Effect** (`CvMilitaryAI::ScoreAttackTarget`): the hinted city's desirability ×3. Targets the AI already
+  dropped (no usable approach, bad army path) stay dropped, and there is no bonus while its war state against the
+  owner is Defensive or Nearly Defeated. `UpdateOperations` handles the hinted city's owner first, so new city
+  attacks there get the free units. Operations still need their usual units.
+- **Clears** after 15 turns, when the city changes owner, when either player's war with the owner ends, or
+  when a player dies (checked each AI turn). Accept, refuse and clear lines go to the AI's military log
+  (`MilitaryAILog_<civ>.csv` or `MilitaryAILog.csv`, needs AI logging on).
+- **Saves:** hints live in `CvGame` behind a new save-version tag (`SAVE_VERSION_WAR_TARGET_HINTS` = 1 in
+  `CvGlobals.h`). Older saves (version 0) load with no hints. With the option off this DLL writes version 0 saves
+  in the stock layout, so the stock DLL loads them; saves written with it on need this DLL. When updating to a
+  new VP release, check that upstream hasn't added save-version tags of its own (they would clash with 1).
+
 ## Build
 
 ```

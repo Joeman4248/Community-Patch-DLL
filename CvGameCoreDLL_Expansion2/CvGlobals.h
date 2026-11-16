@@ -163,7 +163,9 @@ class CvGlobals
 public:
 	enum SaveVersionTags
 	{
-		SAVE_VERSION_LATEST = 0,
+		SAVE_VERSION_BASE = 0,
+		SAVE_VERSION_WAR_TARGET_HINTS = 1, // house rule: CvGame stores per-AI war target hints
+		SAVE_VERSION_LATEST = SAVE_VERSION_WAR_TARGET_HINTS,
 	};
 
 	typedef stdext::hash_map<std::string /* type string */, int /* info index */> InfosMap;

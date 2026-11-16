@@ -1274,6 +1274,9 @@ void CvGame::uninit()
 	m_intGameId = 0;
 	m_iEarliestBarbarianReleaseTurn = 0;
 
+	for (int iI = 0; iI < MAX_MAJOR_CIVS; iI++)
+		ClearWarTargetHint((PlayerTypes)iI);
+
 	m_iLastMouseoverUnitID = 0;
 
 	CvCityManager::Shutdown();
@@ -10995,6 +10998,42 @@ void CvGame::Serialize(Game& game, Visitor& visitor)
 	visitor(*game.m_pGameContracts);
 
 	visitor(game.m_strGameId);
+
+	// House rule: only in saves written with AI_WAR_TARGET_HINTS on, so older saves still load
+	if (GC.getSaveVersion() >= CvGlobals::SAVE_VERSION_WAR_TARGET_HINTS)
+	{
+		for (int iI = 0; iI < MAX_MAJOR_CIVS; iI++)
+		{
+			visitor(game.m_aWarTargetHints[iI].iFromPlayer);
+			visitor(game.m_aWarTargetHints[iI].iX);
+			visitor(game.m_aWarTargetHints[iI].iY);
+			visitor(game.m_aWarTargetHints[iI].iTurnGiven);
+			visitor(game.m_aWarTargetHints[iI].iTargetOwner);
+		}
+	}
+}
+
+//	--------------------------------------------------------------------------------
+const CvGame::WarTargetHint& CvGame::GetWarTargetHint(PlayerTypes eAIPlayer) const
+{
+	PRECONDITION(eAIPlayer >= 0 && eAIPlayer < MAX_MAJOR_CIVS, "Player index out of bounds");
+	return m_aWarTargetHints[eAIPlayer];
+}
+
+void CvGame::SetWarTargetHint(PlayerTypes eAIPlayer, PlayerTypes eFromPlayer, int iX, int iY, int iTurnGiven, PlayerTypes eTargetOwner)
+{
+	PRECONDITION(eAIPlayer >= 0 && eAIPlayer < MAX_MAJOR_CIVS, "Player index out of bounds");
+	WarTargetHint& kHint = m_aWarTargetHints[eAIPlayer];
+	kHint.iFromPlayer = eFromPlayer;
+	kHint.iX = iX;
+	kHint.iY = iY;
+	kHint.iTurnGiven = iTurnGiven;
+	kHint.iTargetOwner = eTargetOwner;
+}
+
+void CvGame::ClearWarTargetHint(PlayerTypes eAIPlayer)
+{
+	SetWarTargetHint(eAIPlayer, NO_PLAYER, -1, -1, -1, NO_PLAYER);
 }
 
 //	--------------------------------------------------------------------------------
@@ -11108,7 +11147,8 @@ void CvGame::Write(FDataStream& kStream) const
 #endif
 	// Save header information
 	{
-		GC.setSaveVersion(CvGlobals::SAVE_VERSION_LATEST);
+		// House rule: with AI_WAR_TARGET_HINTS off, write the stock format so the stock DLL can still load the save
+		GC.setSaveVersion(MOD_AI_WAR_TARGET_HINTS ? CvGlobals::SAVE_VERSION_LATEST : CvGlobals::SAVE_VERSION_BASE);
 		kStream << GC.getSaveVersion();
 		kStream << GC.getGameDataHash();
 		kStream << CvString(CURRENT_GAMECORE_VERSION); //cannot store naked char*

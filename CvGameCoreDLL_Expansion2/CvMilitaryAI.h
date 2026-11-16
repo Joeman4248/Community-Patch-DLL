@@ -199,6 +199,14 @@ public:
 
 	bool IsPlayerValid(PlayerTypes eOtherPlayer) const;
 
+	// House rule (AI_WAR_TARGET_HINTS): a human ally hints a city this AI should attack
+	bool SetWarTargetHint(PlayerTypes eFromPlayer, int iX, int iY, CvString& strReason);
+	void ClearWarTargetHint(const char* szReason);
+	bool ValidateWarTargetHint();
+	CvCity* GetWarTargetHintCity() const;
+	int GetWarTargetHintTurnsLeft() const;
+	bool CanAcceptWarTargetHint(PlayerTypes eFromPlayer, const CvCity* pCity, CvString& strReason) const;
+
 	size_t UpdateAttackTargets();
 	map<int, SPath> GetArmyPathsFromCity(CvCity* pMusterCity, bool bWater);
 	int ScoreAttackTarget(const CvAttackTarget& target);
@@ -313,6 +321,7 @@ private:
 	void LogAvailableForces();
 	void LogScrapUnit(CvUnit* pUnit, bool bDeficit, bool bSupply);
 	void LogGiftUnit(CvUnit* pUnit, bool bDeficit, bool bSupply);
+	void LogWarTargetHint(const CvString& strMsg) const;
 	CvString GetLogFileName(CvString& playerName, bool bSummary=false) const;
 
 	CvPlayer* m_pPlayer;
