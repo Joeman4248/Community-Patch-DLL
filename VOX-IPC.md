@@ -160,6 +160,21 @@ military planning favours it.
   in the stock layout, so the stock DLL loads them; saves written with it on need this DLL. When updating to a
   new VP release, check that upstream hasn't added save-version tags of its own (they would clash with 1).
 
+## House rule: open borders between friends (2026-11-21, branch `friend-open-borders`)
+
+Not part of the IPC port; a gameplay change behind the CustomModOptions row `FRIEND_OPEN_BORDERS` (default 0,
+in `NewCustomModOptions.xml`). Stock VP refuses to give open borders to any player who is close to a
+domination victory (`IsCloseToWorldConquest`: half the original capitals), even a friend, because that check
+in `CvDiplomacyAI::IsWillingToGiveOpenBordersToPlayer` runs before the DoF / defensive pact check.
+
+- **Change:** with the option on, an AI that has a Declaration of Friendship or a defensive pact with the player
+  skips that one refusal. Every other refusal stays (untrustworthy, culture bombs, dug-up artifacts,
+  denouncements, army in place for an attack, war approach, culture-victory influence).
+- **Covers** trade-screen offers, the AI's own open-border offers and renewals: they all go through
+  `IsWillingToGiveOpenBordersToPlayer` (`CvDealAI::GetOpenBordersValue`, `IsOpenBordersExchangeAcceptable`).
+  `IsWantsOpenBordersWithPlayer` (the AI asking for our open borders) has no conquest check, so it is unchanged.
+- **Saves:** nothing new is saved; saves stay loadable by the stock DLL.
+
 ## Build
 
 ```

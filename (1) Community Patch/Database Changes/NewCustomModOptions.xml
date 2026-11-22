@@ -53,6 +53,8 @@
 		<Row Class="3" Name="IPC_CHANNEL" Value="0"/>
 		<!-- House rule: humans can hint a war target city to an allied AI (Player:SetWarTargetHint) -->
 		<Row Class="5" Name="AI_WAR_TARGET_HINTS" Value="0"/>
+		<!-- House rule: an AI with a DoF or defensive pact still gives open borders to a player close to world conquest -->
+		<Row Class="5" Name="FRIEND_OPEN_BORDERS" Value="0"/>
 
 		<!-- Enables writing gameplay statistics to a local SQLite database (stats.db) via SqliteLogger -->
 		<Row Class="6" Name="SQLITE_LOGGING" Value="0"/>

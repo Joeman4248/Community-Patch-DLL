@@ -291,6 +291,7 @@ int CustomMods::getOption(const string& sOption, int defValue)
 		MOD_OPT_CACHE(SQUADS);
 		MOD_OPT_CACHE(IPC_CHANNEL);
 		MOD_OPT_CACHE(AI_WAR_TARGET_HINTS);
+		MOD_OPT_CACHE(FRIEND_OPEN_BORDERS);
 		MOD_OPT_CACHE(SQLITE_LOGGING);
 
 		// Core Balance Changes

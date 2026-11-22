@@ -63,6 +63,9 @@
 // House rule: a human can hint a war target city to an allied AI (Lua Player:SetWarTargetHint)
 #define MOD_AI_WAR_TARGET_HINTS										gCustomMods.isAI_WAR_TARGET_HINTS()
 
+// House rule: an AI with a Declaration of Friendship or Defensive Pact still gives open borders to a player close to world conquest
+#define MOD_FRIEND_OPEN_BORDERS										gCustomMods.isFRIEND_OPEN_BORDERS()
+
 // Enables writing gameplay statistics to a local SQLite database (stats.db) via SqliteLogger
 #define MOD_SQLITE_LOGGING											gCustomMods.isSQLITE_LOGGING()
 
@@ -1556,6 +1559,7 @@ public:
 	MOD_OPT_DECL(SQUADS);
 	MOD_OPT_DECL(IPC_CHANNEL);
 	MOD_OPT_DECL(AI_WAR_TARGET_HINTS);
+	MOD_OPT_DECL(FRIEND_OPEN_BORDERS);
 	MOD_OPT_DECL(SQLITE_LOGGING);
 
 	// Core Balance Changes

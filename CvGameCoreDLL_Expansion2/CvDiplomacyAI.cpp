@@ -32149,7 +32149,8 @@ bool CvDiplomacyAI::IsWillingToGiveOpenBordersToPlayer(PlayerTypes ePlayer)
 		}
 	}
 
-	if (GET_PLAYER(ePlayer).GetDiplomacyAI()->IsCloseToWorldConquest())
+	// House rule (FRIEND_OPEN_BORDERS): a Declaration of Friendship or Defensive Pact overrides the "close to world conquest" refusal
+	if (GET_PLAYER(ePlayer).GetDiplomacyAI()->IsCloseToWorldConquest() && !(MOD_FRIEND_OPEN_BORDERS && (IsDoFAccepted(ePlayer) || IsHasDefensivePact(ePlayer))))
 	{
 		return false;
 	}
@@ -32161,7 +32162,7 @@ bool CvDiplomacyAI::IsWillingToGiveOpenBordersToPlayer(PlayerTypes ePlayer)
 	{
 		return false;
 	}
-	
+
 	if (MOD_BALANCE_FLIPPED_OPEN_BORDERS_TOURISM)
 	{
 		// If going for culture win we always want to open our borders to civs we need influence on
