@@ -22719,6 +22719,35 @@ void CvDiplomacyAI::DoUpdatePlanningExchanges()
 			}
 
 			SetMostValuableAlly(eMostValuableAlly);
+
+			// House rule (FRIEND_OPEN_BORDERS): a human we have a Declaration of Friendship with and are Friendly toward stays
+			// a wanted Defensive Pact partner. The normal choice above can drop a player the AI fears (severe warmonger
+			// threat, victory competition), so a pact with them would be marked "wants to end", and the AI would then not
+			// treat them as an ally (help requests, World Congress votes, coop wars).
+			if (MOD_FRIEND_OPEN_BORDERS)
+			{
+				for (std::vector<PlayerTypes>::iterator it = vValidPlayers.begin(); it != vValidPlayers.end(); ++it)
+				{
+					if (!GET_PLAYER(*it).isHuman(ISHUMAN_AI_DIPLOMACY) || IsAtWar(*it) || !IsDoFAccepted(*it) || IsWantsToEndDoFWithPlayer(*it))
+						continue;
+					if (GetCivApproach(*it) != CIV_APPROACH_FRIENDLY || GetCivOpinion(*it) < CIV_OPINION_FRIEND)
+						continue;
+					if (IsUntrustworthy(*it) || IsDenouncedPlayer(*it) || IsDenouncedByPlayer(*it))
+						continue;
+					if (!GET_TEAM(GetTeam()).isDefensivePactTradingAllowedWithTeam(GET_PLAYER(*it).getTeam()) || !GET_TEAM(GET_PLAYER(*it).getTeam()).isDefensivePactTradingAllowedWithTeam(GetTeam()))
+						continue;
+
+					if (IsHasDefensivePact(*it))
+					{
+						SetWantsDefensivePactWithPlayer(*it, true);
+						SetWantsToEndDefensivePactWithPlayer(*it, false);
+					}
+					else if (!IsWantsDefensivePactWithPlayer(*it) && GetNumDefensePacts() < iDefensePactLimit)
+					{
+						SetWantsDefensivePactWithPlayer(*it, true);
+					}
+				}
+			}
 		}
 	}
 

@@ -174,6 +174,14 @@ in `CvDiplomacyAI::IsWillingToGiveOpenBordersToPlayer` runs before the DoF / def
   `IsWillingToGiveOpenBordersToPlayer` (`CvDealAI::GetOpenBordersValue`, `IsOpenBordersExchangeAcceptable`).
   `IsWantsOpenBordersWithPlayer` (the AI asking for our open borders) has no conquest check, so it is unchanged.
 - **Saves:** nothing new is saved; saves stay loadable by the stock DLL.
+- **Defensive pacts (same option, added 2026-11-25):** an AI also keeps a human it has a DoF with, is Friendly
+  toward (approach) and rates Friend or better (opinion) as a wanted defensive pact partner, at the end of its
+  per-turn friend/pact choice in `CvDiplomacyAI` (the DP block after the normal selection). An existing pact is
+  then never marked "wants to end" (that flag stops the AI treating the player as an ally: help requests,
+  Congress votes, coop wars), and a new one is wanted while it has room under its pact limit. Still skipped:
+  at war, the AI wants to end the DoF, untrustworthy, denounced either way, pact trading not allowed. Seen on
+  the Venice save (turn 469): Byzantium (Ally opinion, Friendly, DoF) refused a pact; warmonger threat
+  CRITICAL toward us.
 
 ## Build
 
