@@ -215,6 +215,7 @@ public:
 	int GetDefendCityHintTurnsLeft() const;
 	bool CanAcceptDefendCityHint(PlayerTypes eFromPlayer, const CvCity* pCity, CvString& strReason) const;
 	const CvString& GetDefendCityHintStatus() const { return m_strDefendCityHintStatus; }
+	const CvString& GetWarTargetHintStatus() const { return m_strWarTargetHintStatus; }
 
 	size_t UpdateAttackTargets();
 	map<int, SPath> GetArmyPathsFromCity(CvCity* pMusterCity, bool bWater);
@@ -333,10 +334,12 @@ private:
 	void LogWarTargetHint(const CvString& strMsg) const;
 	bool IsHintFriend(PlayerTypes eFromPlayer, CvString& strReason) const;
 	void DoDefendCityHint();
+	void DoWarTargetHint();
 	CvString GetLogFileName(CvString& playerName, bool bSummary=false) const;
 
 	CvPlayer* m_pPlayer;
 	CvString m_strDefendCityHintStatus; // what the defend city hint did this turn (not saved; Lua GetDefendCityHint)
+	CvString m_strWarTargetHintStatus; // what the war target hint did this turn (not saved; Lua GetWarTargetHint)
 	CvDiplomacyAI* m_pDiplomacyAI;
 	CvMilitaryAIStrategyXMLEntries* m_pAIStrategies;
 	bool* m_pabUsingStrategy;

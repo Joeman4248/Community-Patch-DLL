@@ -505,6 +505,7 @@ void CvMilitaryAI::DoTurn()
 	{
 		// House rule: send spare land units to a city a human ally asked us to defend
 		DoDefendCityHint();
+		DoWarTargetHint();
 		UpdateOperations();
 		if (!m_pPlayer->isHuman(ISHUMAN_AI_ECONOMY))
 		{
@@ -902,6 +903,7 @@ bool CvMilitaryAI::SetWarTargetHint(PlayerTypes eFromPlayer, int iX, int iY, CvS
 	{
 		GC.getGame().SetWarTargetHint(m_pPlayer->GetID(), eFromPlayer, iX, iY, GC.getGame().getGameTurn(), pCity->getOwner());
 		strReason = "accepted";
+		m_strWarTargetHintStatus = "accepted; the attack is ordered during the AI's turn";
 	}
 
 	CvString strFrom = (eFromPlayer >= 0 && eFromPlayer < MAX_PLAYERS) ? GET_PLAYER(eFromPlayer).getCivilizationShortDescription() : "invalid player";
@@ -919,6 +921,7 @@ void CvMilitaryAI::ClearWarTargetHint(const char* szReason)
 		return;
 
 	GC.getGame().ClearWarTargetHint(m_pPlayer->GetID());
+	m_strWarTargetHintStatus = CvString::format("cleared: %s", szReason);
 	LogWarTargetHint(CvString::format("war target hint cleared: %s", szReason));
 }
 
@@ -1227,6 +1230,74 @@ void CvMilitaryAI::DoDefendCityHint()
 	}
 	else
 		m_strDefendCityHintStatus = CvString::format("holding: %d units near %s, enemy %s%s", iNear, pCity->getNameNoSpace().c_str(), strEnemy.c_str(), strWar.c_str());
+}
+
+static const int WAR_TARGET_HINT_MAX_UNITS_TO_BUILD = 2; // an ordered attack may wait for this many new units
+
+/// Ordered attack: each AI turn while a war target hint is active, start an attack operation on the hinted city
+/// if none targets it yet, using the best approach the AI found for it (UpdateAttackTargets: land, naval or
+/// combined, with its muster city). Not while we are losing against the city's owner. May build up to
+/// WAR_TARGET_HINT_MAX_UNITS_TO_BUILD missing units.
+void CvMilitaryAI::DoWarTargetHint()
+{
+	CvCity* pCity = GetWarTargetHintCity();
+	if (pCity == NULL)
+		return;
+
+	CvPlot* pPlot = pCity->plot();
+	PlayerTypes eOwner = pCity->getOwner();
+	CvString strCity = pCity->getNameNoSpace();
+
+	// an attack already under way?
+	AIOperationTypes aeTypes[3] = { AI_OPERATION_CITY_ATTACK_LAND, AI_OPERATION_CITY_ATTACK_NAVAL, AI_OPERATION_CITY_ATTACK_COMBINED };
+	CvAIOperation* pOp = NULL;
+	for (int i = 0; i < 3 && pOp == NULL; i++)
+		pOp = m_pPlayer->getFirstAIOperationOfType(aeTypes[i], eOwner, pPlot);
+
+	if (pOp == NULL)
+	{
+		if (GET_PLAYER(eOwner).isMajorCiv() && m_pPlayer->GetDiplomacyAI()->GetWarState(eOwner) < WAR_STATE_TROUBLED)
+		{
+			m_strWarTargetHintStatus = CvString::format("no attack on %s: the AI is losing its war against the owner", strCity.c_str());
+			return;
+		}
+
+		// best approach the AI found for this city (several entries may exist, one per muster / army type)
+		const CvAttackTarget* pBest = NULL;
+		for (size_t i = 0; i < m_potentialAttackTargets.size(); i++)
+		{
+			const CvAttackTarget& kTarget = m_potentialAttackTargets[i];
+			if (kTarget.GetTargetPlot() != pPlot || kTarget.GetMusterPlot() == NULL || kTarget.GetMusterPlot()->getPlotCity() == NULL)
+				continue;
+			if (kTarget.m_armyType != ARMY_TYPE_LAND && kTarget.m_armyType != ARMY_TYPE_NAVAL && kTarget.m_armyType != ARMY_TYPE_COMBINED)
+				continue;
+			if (pBest == NULL || kTarget.m_iApproachScore > pBest->m_iApproachScore)
+				pBest = &kTarget;
+		}
+		if (pBest == NULL)
+		{
+			m_strWarTargetHintStatus = CvString::format("no attack on %s: the AI found no usable approach (no path from its cities, or the city is out of reach)", strCity.c_str());
+			return;
+		}
+
+		AIOperationTypes eType = pBest->m_armyType == ARMY_TYPE_LAND ? AI_OPERATION_CITY_ATTACK_LAND : (pBest->m_armyType == ARMY_TYPE_NAVAL ? AI_OPERATION_CITY_ATTACK_NAVAL : AI_OPERATION_CITY_ATTACK_COMBINED);
+		CvCity* pMuster = pBest->GetMusterPlot()->getPlotCity();
+		pOp = m_pPlayer->addAIOperation(eType, WAR_TARGET_HINT_MAX_UNITS_TO_BUILD, eOwner, pCity, pMuster);
+		LogWarTargetHint(CvString::format("war target hint: %s attack on %s from %s %s", eType == AI_OPERATION_CITY_ATTACK_LAND ? "land" : (eType == AI_OPERATION_CITY_ATTACK_NAVAL ? "naval" : "combined"),
+			strCity.c_str(), pMuster->getNameNoSpace().c_str(), pOp ? "started" : "not possible for lack of units"));
+		if (pOp == NULL)
+		{
+			m_strWarTargetHintStatus = CvString::format("no attack on %s: not enough units (more than %d would have to be built), muster %s",
+				strCity.c_str(), WAR_TARGET_HINT_MAX_UNITS_TO_BUILD, pMuster->getNameNoSpace().c_str());
+			return;
+		}
+	}
+
+	size_t iUnits = 0;
+	for (size_t i = 0; pOp->GetArmy(i) != NULL; i++)
+		iUnits += pOp->GetArmy(i)->GetNumSlotsFilled();
+	m_strWarTargetHintStatus = CvString::format("attack operation %d on %s %s, %d units in it, %d still to build",
+		pOp->GetID(), strCity.c_str(), DefendOpStateName(pOp->GetOperationState()), (int)iUnits, (int)pOp->GetNumUnitsNeededToBeBuilt());
 }
 
 size_t CvMilitaryAI::UpdateAttackTargets()

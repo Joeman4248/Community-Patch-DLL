@@ -11573,7 +11573,8 @@ int CvLuaPlayer::lSetWarTargetHint(lua_State* L)
 	return 2;
 }
 //------------------------------------------------------------------------------
-//PlayerTypes, int, int, int GetWarTargetHint(); nil if there is no active hint
+//PlayerTypes, int, int, int, string GetWarTargetHint(); from, x, y, turns left, status of the AI's last turn;
+//nil, status if there is no active hint
 int CvLuaPlayer::lGetWarTargetHint(lua_State* L)
 {
 	CvPlayerAI* pkPlayer = GetInstance(L);
@@ -11581,7 +11582,8 @@ int CvLuaPlayer::lGetWarTargetHint(lua_State* L)
 	if (!pMilitaryAI->ValidateWarTargetHint() || pMilitaryAI->GetWarTargetHintCity() == NULL)
 	{
 		lua_pushnil(L);
-		return 1;
+		lua_pushstring(L, pMilitaryAI->GetWarTargetHintStatus().c_str());
+		return 2;
 	}
 
 	const CvGame::WarTargetHint& kHint = GC.getGame().GetWarTargetHint(pkPlayer->GetID());
@@ -11589,7 +11591,8 @@ int CvLuaPlayer::lGetWarTargetHint(lua_State* L)
 	lua_pushinteger(L, kHint.iX);
 	lua_pushinteger(L, kHint.iY);
 	lua_pushinteger(L, pMilitaryAI->GetWarTargetHintTurnsLeft());
-	return 4;
+	lua_pushstring(L, pMilitaryAI->GetWarTargetHintStatus().c_str());
+	return 5;
 }
 //------------------------------------------------------------------------------
 //void ClearWarTargetHint();

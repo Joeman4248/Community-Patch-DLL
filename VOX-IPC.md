@@ -159,6 +159,15 @@ military planning favours it.
   `CvGlobals.h`). Older saves (version 0) load with no hints. With the option off this DLL writes version 0 saves
   in the stock layout, so the stock DLL loads them; saves written with it on need this DLL. When updating to a
   new VP release, check that upstream hasn't added save-version tags of its own (they would clash with 1).
+- **Ordered attack (added 2026-11-26, branch `defend-city-hint`):** the ×3 bonus alone didn't make an AI attack
+  (Byzantium accepted a Nicomedia hint on turn 457 and sent nothing). Now each AI turn while the hint is active,
+  `CvMilitaryAI::DoWarTargetHint` (before `UpdateOperations`) starts a city attack on the hinted city if no land,
+  naval or combined attack targets it yet: it takes the approach with the best score among the AI's own
+  `m_potentialAttackTargets` entries for that city (army type and muster city from `UpdateAttackTargets`) and
+  may wait for up to 2 new units (`WAR_TARGET_HINT_MAX_UNITS_TO_BUILD`). Not while the AI is losing against the
+  owner (war state Defensive or worse). The operation's own aborts still apply (half strength, lost path).
+  `GetWarTargetHint()` now also returns a status line (5th value; `nil, status` with no hint): the operation id,
+  state and units, or why no attack went (losing, no usable approach, not enough units).
 
 ## House rule: open borders between friends (2026-11-21, branch `friend-open-borders`)
 
