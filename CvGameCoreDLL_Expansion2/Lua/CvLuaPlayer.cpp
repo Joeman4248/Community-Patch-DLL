@@ -984,6 +984,9 @@ void CvLuaPlayer::PushMethods(lua_State* L, int t)
 	Method(SetWarTargetHint);
 	Method(GetWarTargetHint);
 	Method(ClearWarTargetHint);
+	Method(SetDefendCityHint);
+	Method(GetDefendCityHint);
+	Method(ClearDefendCityHint);
 	Method(IsPlayerDoFWithAnyFriend);
 	Method(IsPlayerDoFWithAnyEnemy);
 	Method(IsPlayerDenouncedFriend);
@@ -11594,6 +11597,52 @@ int CvLuaPlayer::lClearWarTargetHint(lua_State* L)
 {
 	CvPlayerAI* pkPlayer = GetInstance(L);
 	pkPlayer->GetMilitaryAI()->ClearWarTargetHint("cleared from Lua");
+	return 0;
+}
+//------------------------------------------------------------------------------
+//bool, string SetDefendCityHint(PlayerTypes eFromPlayer, int iX, int iY);
+int CvLuaPlayer::lSetDefendCityHint(lua_State* L)
+{
+	CvPlayerAI* pkPlayer = GetInstance(L);
+	const PlayerTypes eFromPlayer = (PlayerTypes) luaL_checkint(L, 2);
+	const int iX = luaL_checkint(L, 3);
+	const int iY = luaL_checkint(L, 4);
+
+	CvString strReason;
+	const bool bAccepted = pkPlayer->GetMilitaryAI()->SetDefendCityHint(eFromPlayer, iX, iY, strReason);
+
+	lua_pushboolean(L, bAccepted);
+	lua_pushstring(L, strReason.c_str());
+	return 2;
+}
+//------------------------------------------------------------------------------
+//PlayerTypes, int, int, int, string GetDefendCityHint(); from, x, y, turns left, status of the AI's last turn;
+//nil, status if there is no active hint
+int CvLuaPlayer::lGetDefendCityHint(lua_State* L)
+{
+	CvPlayerAI* pkPlayer = GetInstance(L);
+	CvMilitaryAI* pMilitaryAI = pkPlayer->GetMilitaryAI();
+	if (!pMilitaryAI->ValidateDefendCityHint() || pMilitaryAI->GetDefendCityHintCity() == NULL)
+	{
+		lua_pushnil(L);
+		lua_pushstring(L, pMilitaryAI->GetDefendCityHintStatus().c_str());
+		return 2;
+	}
+
+	const CvGame::WarTargetHint& kHint = GC.getGame().GetDefendCityHint(pkPlayer->GetID());
+	lua_pushinteger(L, kHint.iFromPlayer);
+	lua_pushinteger(L, kHint.iX);
+	lua_pushinteger(L, kHint.iY);
+	lua_pushinteger(L, pMilitaryAI->GetDefendCityHintTurnsLeft());
+	lua_pushstring(L, pMilitaryAI->GetDefendCityHintStatus().c_str());
+	return 5;
+}
+//------------------------------------------------------------------------------
+//void ClearDefendCityHint();
+int CvLuaPlayer::lClearDefendCityHint(lua_State* L)
+{
+	CvPlayerAI* pkPlayer = GetInstance(L);
+	pkPlayer->GetMilitaryAI()->ClearDefendCityHint("cleared from Lua");
 	return 0;
 }
 //------------------------------------------------------------------------------

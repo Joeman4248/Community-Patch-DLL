@@ -2549,6 +2549,10 @@ void CvAIOperationCityAttackNaval::Init(CvCity* pTarget, CvCity* pMuster)
 
 AIOperationAbortReason CvAIOperationDefendCity::VerifyOrAdjustTarget(CvArmyAI* /*pArmy*/)
 {
+	// House rule (AI_WAR_TARGET_HINTS): a human ally's city we were asked to defend is a valid target while the hint lasts
+	if (MOD_AI_WAR_TARGET_HINTS && GET_PLAYER(m_eOwner).GetMilitaryAI()->GetDefendCityHintCity() == GetTargetPlot()->getPlotCity() && GetTargetPlot()->getPlotCity() != NULL)
+		return NO_ABORT_REASON;
+
 	// See if our target city is still owned by us
 	if(GetTargetPlot()->getOwner() != m_eOwner)
 	{

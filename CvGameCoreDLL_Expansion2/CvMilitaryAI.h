@@ -207,6 +207,15 @@ public:
 	int GetWarTargetHintTurnsLeft() const;
 	bool CanAcceptWarTargetHint(PlayerTypes eFromPlayer, const CvCity* pCity, CvString& strReason) const;
 
+	// House rule (AI_WAR_TARGET_HINTS): a human ally asks this AI to send spare land units to defend a city
+	bool SetDefendCityHint(PlayerTypes eFromPlayer, int iX, int iY, CvString& strReason);
+	void ClearDefendCityHint(const char* szReason);
+	bool ValidateDefendCityHint();
+	CvCity* GetDefendCityHintCity() const;
+	int GetDefendCityHintTurnsLeft() const;
+	bool CanAcceptDefendCityHint(PlayerTypes eFromPlayer, const CvCity* pCity, CvString& strReason) const;
+	const CvString& GetDefendCityHintStatus() const { return m_strDefendCityHintStatus; }
+
 	size_t UpdateAttackTargets();
 	map<int, SPath> GetArmyPathsFromCity(CvCity* pMusterCity, bool bWater);
 	int ScoreAttackTarget(const CvAttackTarget& target);
@@ -322,9 +331,12 @@ private:
 	void LogScrapUnit(CvUnit* pUnit, bool bDeficit, bool bSupply);
 	void LogGiftUnit(CvUnit* pUnit, bool bDeficit, bool bSupply);
 	void LogWarTargetHint(const CvString& strMsg) const;
+	bool IsHintFriend(PlayerTypes eFromPlayer, CvString& strReason) const;
+	void DoDefendCityHint();
 	CvString GetLogFileName(CvString& playerName, bool bSummary=false) const;
 
 	CvPlayer* m_pPlayer;
+	CvString m_strDefendCityHintStatus; // what the defend city hint did this turn (not saved; Lua GetDefendCityHint)
 	CvDiplomacyAI* m_pDiplomacyAI;
 	CvMilitaryAIStrategyXMLEntries* m_pAIStrategies;
 	bool* m_pabUsingStrategy;

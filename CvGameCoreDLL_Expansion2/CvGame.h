@@ -830,12 +830,19 @@ public:
 	void SetWarTargetHint(PlayerTypes eAIPlayer, PlayerTypes eFromPlayer, int iX, int iY, int iTurnGiven, PlayerTypes eTargetOwner);
 	void ClearWarTargetHint(PlayerTypes eAIPlayer);
 
+	// House rule (AI_WAR_TARGET_HINTS): a city a human ally asked this AI to defend (same fields; iTargetOwner =
+	// the city's owner when hinted). Separate from the war target hint, so an AI can hold one of each.
+	const WarTargetHint& GetDefendCityHint(PlayerTypes eAIPlayer) const;
+	void SetDefendCityHint(PlayerTypes eAIPlayer, PlayerTypes eFromPlayer, int iX, int iY, int iTurnGiven, PlayerTypes eCityOwner);
+	void ClearDefendCityHint(PlayerTypes eAIPlayer);
+
 protected:
 
 	// Resolves m_intGameId from m_strGameId via the local stats.db uuid_dictionary. No-op when logging is off.
 	void resolveGameDatabaseId();
 
 	WarTargetHint m_aWarTargetHints[MAX_MAJOR_CIVS];
+	WarTargetHint m_aDefendCityHints[MAX_MAJOR_CIVS];
 
 	// exe things
 	CvBinType m_eExeBinType;

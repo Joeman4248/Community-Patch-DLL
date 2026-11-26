@@ -183,6 +183,36 @@ in `CvDiplomacyAI::IsWillingToGiveOpenBordersToPlayer` runs before the DoF / def
   the Venice save (turn 469): Byzantium (Ally opinion, Friendly, DoF) refused a pact; warmonger threat
   CRITICAL toward us.
 
+## House rule: defend city hints for allied AIs (2026-11-26, branch `defend-city-hint`, same option `AI_WAR_TARGET_HINTS`)
+
+A human ally can also ask an AI to send spare land units to defend a city: one of the human's own cities, or one of
+the AI's. Built on the AI's own `AI_OPERATION_CITY_DEFENSE` (`CvAIOperationDefendCity`, formation
+`MUFORMATION_CLOSE_CITY_DEFENSE`: 3 required slots, counter/attack/ranged).
+
+- **Lua:** `Players[ai]:SetDefendCityHint(fromPlayer, x, y)` -> ok, reason. `GetDefendCityHint()` -> from, x, y,
+  turns left, status (nil, status when there is none). `ClearDefendCityHint()`.
+- **Accepted when:** the option is on; the AI is a living AI major; the hint comes from a living human; the city is
+  the human's or the AI's and the AI has seen it; the AI is the human's vassal, or has a DoF or defensive pact with
+  them and a Friendly approach, and they are not at war with each other; for a human city, the human gives the AI
+  open borders (vassals excepted). War is not required.
+- **Each AI turn** (`CvMilitaryAI::DoDefendCityHint`, before `UpdateOperations`): the city becomes a tactical focus
+  area (radius 3, 2 turns, renewed each turn). If fewer than 3 of the AI's land combat units are within 3 tiles and
+  no city-defense operation targets the city, one is started with units the AI already has (`iMaxMissingUnits` 0);
+  muster = the AI's closest city (within 23 plots). Its enemy is whoever at war with the city's owner has the
+  nearest city. `CvAIOperationDefendCity::VerifyOrAdjustTarget` accepts the hinted city while the hint lasts (it
+  normally aborts for any city the AI doesn't own), so clearing the hint aborts the operation.
+- **Status** (not saved, rewritten each AI turn): operation id and state (recruiting, gathering, moving, arrived),
+  units in it, units near the city, the enemy; or why nothing was sent (nobody at war with the city's owner, not
+  enough healthy spare units within reach). Also logged in `MilitaryAILog_<civ>.csv`.
+- **Ends** after 15 turns, when the city changes owner, a player dies, or the friendship rules above stop holding.
+- **Limits:** units only fight civs the AI is at war with; if it isn't (Byzantium is at peace with Sweden), they
+  can only hold ground (the status says so). After an operation arrives the army disbands; the focus area keeps the
+  tactical AI around the city, but the homeland AI may still move idle units away. Units already within the tactical
+  range of the city, healing, or under 70% health aren't recruited.
+- **Saves:** stored per AI in `CvGame` (`m_aDefendCityHints`) behind save version 2
+  (`SAVE_VERSION_DEFEND_CITY_HINTS`). Saves written with this DLL and the option on can't be read by earlier
+  hint DLLs (69ffc3d9, 227b9ecab, e8976eedd); older saves still load.
+
 ## Build
 
 ```

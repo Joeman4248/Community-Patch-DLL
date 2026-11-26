@@ -1059,6 +1059,9 @@ protected:
 	static int lSetWarTargetHint(lua_State* L);
 	static int lGetWarTargetHint(lua_State* L);
 	static int lClearWarTargetHint(lua_State* L);
+	static int lSetDefendCityHint(lua_State* L);
+	static int lGetDefendCityHint(lua_State* L);
+	static int lClearDefendCityHint(lua_State* L);
 	static int lIsPlayerDoFWithAnyFriend(lua_State* L);
 	static int lIsPlayerDoFWithAnyEnemy(lua_State* L);
 	static int lIsPlayerDenouncedFriend(lua_State* L);

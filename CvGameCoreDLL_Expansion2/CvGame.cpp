@@ -1275,7 +1275,10 @@ void CvGame::uninit()
 	m_iEarliestBarbarianReleaseTurn = 0;
 
 	for (int iI = 0; iI < MAX_MAJOR_CIVS; iI++)
+	{
 		ClearWarTargetHint((PlayerTypes)iI);
+		ClearDefendCityHint((PlayerTypes)iI);
+	}
 
 	m_iLastMouseoverUnitID = 0;
 
@@ -11011,6 +11014,18 @@ void CvGame::Serialize(Game& game, Visitor& visitor)
 			visitor(game.m_aWarTargetHints[iI].iTargetOwner);
 		}
 	}
+	// House rule: defend city hints, only in saves written with this DLL and AI_WAR_TARGET_HINTS on
+	if (GC.getSaveVersion() >= CvGlobals::SAVE_VERSION_DEFEND_CITY_HINTS)
+	{
+		for (int iI = 0; iI < MAX_MAJOR_CIVS; iI++)
+		{
+			visitor(game.m_aDefendCityHints[iI].iFromPlayer);
+			visitor(game.m_aDefendCityHints[iI].iX);
+			visitor(game.m_aDefendCityHints[iI].iY);
+			visitor(game.m_aDefendCityHints[iI].iTurnGiven);
+			visitor(game.m_aDefendCityHints[iI].iTargetOwner);
+		}
+	}
 }
 
 //	--------------------------------------------------------------------------------
@@ -11034,6 +11049,28 @@ void CvGame::SetWarTargetHint(PlayerTypes eAIPlayer, PlayerTypes eFromPlayer, in
 void CvGame::ClearWarTargetHint(PlayerTypes eAIPlayer)
 {
 	SetWarTargetHint(eAIPlayer, NO_PLAYER, -1, -1, -1, NO_PLAYER);
+}
+
+const CvGame::WarTargetHint& CvGame::GetDefendCityHint(PlayerTypes eAIPlayer) const
+{
+	PRECONDITION(eAIPlayer >= 0 && eAIPlayer < MAX_MAJOR_CIVS, "Player index out of bounds");
+	return m_aDefendCityHints[eAIPlayer];
+}
+
+void CvGame::SetDefendCityHint(PlayerTypes eAIPlayer, PlayerTypes eFromPlayer, int iX, int iY, int iTurnGiven, PlayerTypes eCityOwner)
+{
+	PRECONDITION(eAIPlayer >= 0 && eAIPlayer < MAX_MAJOR_CIVS, "Player index out of bounds");
+	WarTargetHint& kHint = m_aDefendCityHints[eAIPlayer];
+	kHint.iFromPlayer = eFromPlayer;
+	kHint.iX = iX;
+	kHint.iY = iY;
+	kHint.iTurnGiven = iTurnGiven;
+	kHint.iTargetOwner = eCityOwner;
+}
+
+void CvGame::ClearDefendCityHint(PlayerTypes eAIPlayer)
+{
+	SetDefendCityHint(eAIPlayer, NO_PLAYER, -1, -1, -1, NO_PLAYER);
 }
 
 //	--------------------------------------------------------------------------------

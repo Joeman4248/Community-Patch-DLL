@@ -496,12 +496,15 @@ void CvMilitaryAI::DoTurn()
 
 	// House rule: drop a war target hint that expired or whose city or war is gone
 	ValidateWarTargetHint();
+	ValidateDefendCityHint();
 
 	//do this also for humans because AI relies on the data!
 	UpdateAttackTargets();
 
 	if(!m_pPlayer->isHuman(ISHUMAN_AI_UNITS))
 	{
+		// House rule: send spare land units to a city a human ally asked us to defend
+		DoDefendCityHint();
 		UpdateOperations();
 		if (!m_pPlayer->isHuman(ISHUMAN_AI_ECONOMY))
 		{
@@ -972,6 +975,258 @@ int CvMilitaryAI::GetWarTargetHintTurnsLeft() const
 
 	const CvGame::WarTargetHint& kHint = GC.getGame().GetWarTargetHint(m_pPlayer->GetID());
 	return max(0, kHint.iTurnGiven + WAR_TARGET_HINT_TURNS - GC.getGame().getGameTurn());
+}
+
+//------------------------------------------------------------------------------
+// House rule (AI_WAR_TARGET_HINTS): defend city hints
+//------------------------------------------------------------------------------
+static const int DEFEND_CITY_HINT_TURNS = 15;
+
+/// Is the hinting human our master, or a friend (DoF or defensive pact) we're Friendly toward?
+bool CvMilitaryAI::IsHintFriend(PlayerTypes eFromPlayer, CvString& strReason) const
+{
+	CvDiplomacyAI* pDiplo = m_pPlayer->GetDiplomacyAI();
+	if (pDiplo->IsVassal(eFromPlayer))
+		return true;
+	if (!pDiplo->IsDoFAccepted(eFromPlayer) && !pDiplo->IsHasDefensivePact(eFromPlayer))
+	{
+		strReason = "the AI is not your vassal and has no Declaration of Friendship or defensive pact with you";
+		return false;
+	}
+	if (pDiplo->GetCivApproach(eFromPlayer) != CIV_APPROACH_FRIENDLY)
+	{
+		strReason = "the AI's approach toward you is not friendly";
+		return false;
+	}
+	if (GET_PLAYER(eFromPlayer).IsAtWarWith(m_pPlayer->GetID()))
+	{
+		strReason = "you are at war with each other";
+		return false;
+	}
+	return true;
+}
+
+/// Would we defend this city for this player? Their city or ours. Fills strReason when not.
+bool CvMilitaryAI::CanAcceptDefendCityHint(PlayerTypes eFromPlayer, const CvCity* pCity, CvString& strReason) const
+{
+	if (!MOD_AI_WAR_TARGET_HINTS)
+	{
+		strReason = "the AI_WAR_TARGET_HINTS option is off";
+		return false;
+	}
+	if (!m_pPlayer->isAlive() || !m_pPlayer->isMajorCiv() || m_pPlayer->isHuman() || m_pPlayer->GetID() >= MAX_MAJOR_CIVS)
+	{
+		strReason = "only a living AI major civ takes defend city hints";
+		return false;
+	}
+	if (eFromPlayer < 0 || eFromPlayer >= MAX_MAJOR_CIVS || eFromPlayer == m_pPlayer->GetID() || !GET_PLAYER(eFromPlayer).isAlive() || !GET_PLAYER(eFromPlayer).isHuman())
+	{
+		strReason = "the hint must come from a living human player";
+		return false;
+	}
+	if (pCity == NULL)
+	{
+		strReason = "there is no city at that plot";
+		return false;
+	}
+	if (pCity->getOwner() != eFromPlayer && pCity->getOwner() != m_pPlayer->GetID())
+	{
+		strReason = "the city must be yours or the AI's";
+		return false;
+	}
+	if (!pCity->plot()->isRevealed(m_pPlayer->getTeam()))
+	{
+		strReason = "the AI has not found that city yet";
+		return false;
+	}
+	if (pCity->getOwner() == eFromPlayer && !GET_TEAM(GET_PLAYER(eFromPlayer).getTeam()).IsAllowsOpenBordersToTeam(m_pPlayer->getTeam()) && !m_pPlayer->GetDiplomacyAI()->IsVassal(eFromPlayer))
+	{
+		strReason = "you must give the AI open borders so its units can enter your land";
+		return false;
+	}
+
+	return IsHintFriend(eFromPlayer, strReason);
+}
+
+/// A human ally asks us to defend the city at (iX, iY). Replaces any earlier defend hint.
+bool CvMilitaryAI::SetDefendCityHint(PlayerTypes eFromPlayer, int iX, int iY, CvString& strReason)
+{
+	CvPlot* pPlot = GC.getMap().plot(iX, iY);
+	CvCity* pCity = pPlot ? pPlot->getPlotCity() : NULL;
+
+	bool bAccepted = CanAcceptDefendCityHint(eFromPlayer, pCity, strReason);
+	if (bAccepted)
+	{
+		GC.getGame().SetDefendCityHint(m_pPlayer->GetID(), eFromPlayer, iX, iY, GC.getGame().getGameTurn(), pCity->getOwner());
+		strReason = "accepted";
+		m_strDefendCityHintStatus = "accepted; units are sent during the AI's turn";
+	}
+
+	CvString strFrom = (eFromPlayer >= 0 && eFromPlayer < MAX_PLAYERS) ? GET_PLAYER(eFromPlayer).getCivilizationShortDescription() : "invalid player";
+	LogWarTargetHint(CvString::format("defend city hint from %s: %s (%d:%d) %s: %s",
+		strFrom.c_str(), pCity ? pCity->getNameNoSpace().c_str() : "no city", iX, iY, bAccepted ? "accepted" : "refused", strReason.c_str()));
+
+	return bAccepted;
+}
+
+void CvMilitaryAI::ClearDefendCityHint(const char* szReason)
+{
+	if (m_pPlayer->GetID() < 0 || m_pPlayer->GetID() >= MAX_MAJOR_CIVS)
+		return;
+	if (GC.getGame().GetDefendCityHint(m_pPlayer->GetID()).iFromPlayer == NO_PLAYER)
+		return;
+
+	// the defense operation aborts by itself once the hint is gone (CvAIOperationDefendCity::VerifyOrAdjustTarget)
+	GC.getGame().ClearDefendCityHint(m_pPlayer->GetID());
+	m_strDefendCityHintStatus = CvString::format("cleared: %s", szReason);
+	LogWarTargetHint(CvString::format("defend city hint cleared: %s", szReason));
+}
+
+/// Clears the hint if it expired, its city changed owner or the friendship ended. True if a hint is still active.
+bool CvMilitaryAI::ValidateDefendCityHint()
+{
+	if (m_pPlayer->GetID() < 0 || m_pPlayer->GetID() >= MAX_MAJOR_CIVS)
+		return false;
+
+	const CvGame::WarTargetHint& kHint = GC.getGame().GetDefendCityHint(m_pPlayer->GetID());
+	if (kHint.iFromPlayer == NO_PLAYER)
+		return false;
+
+	PlayerTypes eFromPlayer = (PlayerTypes)kHint.iFromPlayer;
+	CvPlot* pPlot = GC.getMap().plot(kHint.iX, kHint.iY);
+	CvCity* pCity = pPlot ? pPlot->getPlotCity() : NULL;
+	CvString strReason;
+
+	if (GC.getGame().getGameTurn() - kHint.iTurnGiven >= DEFEND_CITY_HINT_TURNS)
+		ClearDefendCityHint("expired");
+	else if (!m_pPlayer->isAlive() || eFromPlayer < 0 || eFromPlayer >= MAX_MAJOR_CIVS || !GET_PLAYER(eFromPlayer).isAlive())
+		ClearDefendCityHint("a player is gone");
+	else if (pCity == NULL || pCity->getOwner() != (PlayerTypes)kHint.iTargetOwner)
+		ClearDefendCityHint("the city changed owner");
+	else if (!IsHintFriend(eFromPlayer, strReason))
+		ClearDefendCityHint(strReason.c_str());
+	else
+		return true;
+
+	return false;
+}
+
+/// The city to defend, or NULL when there is no usable hint
+CvCity* CvMilitaryAI::GetDefendCityHintCity() const
+{
+	if (!MOD_AI_WAR_TARGET_HINTS || m_pPlayer->GetID() < 0 || m_pPlayer->GetID() >= MAX_MAJOR_CIVS)
+		return NULL;
+
+	const CvGame::WarTargetHint& kHint = GC.getGame().GetDefendCityHint(m_pPlayer->GetID());
+	if (kHint.iFromPlayer == NO_PLAYER || GC.getGame().getGameTurn() - kHint.iTurnGiven >= DEFEND_CITY_HINT_TURNS)
+		return NULL;
+
+	CvPlot* pPlot = GC.getMap().plot(kHint.iX, kHint.iY);
+	CvCity* pCity = pPlot ? pPlot->getPlotCity() : NULL;
+	if (pCity == NULL || pCity->getOwner() != (PlayerTypes)kHint.iTargetOwner)
+		return NULL;
+
+	return pCity;
+}
+
+int CvMilitaryAI::GetDefendCityHintTurnsLeft() const
+{
+	if (GetDefendCityHintCity() == NULL)
+		return 0;
+
+	const CvGame::WarTargetHint& kHint = GC.getGame().GetDefendCityHint(m_pPlayer->GetID());
+	return max(0, kHint.iTurnGiven + DEFEND_CITY_HINT_TURNS - GC.getGame().getGameTurn());
+}
+
+static const char* DefendOpStateName(AIOperationState eState)
+{
+	switch (eState)
+	{
+	case AI_OPERATION_STATE_ABORTED: return "aborted";
+	case AI_OPERATION_STATE_RECRUITING_UNITS: return "recruiting";
+	case AI_OPERATION_STATE_GATHERING_FORCES: return "gathering";
+	case AI_OPERATION_STATE_MOVING_TO_TARGET: return "moving";
+	case AI_OPERATION_STATE_AT_TARGET: return "at the city";
+	case AI_OPERATION_STATE_SUCCESSFUL_FINISH: return "arrived";
+	default: return "invalid";
+	}
+}
+
+/// Each AI turn while a defend hint is active: keep the city a tactical focus, and if fewer than 3 of our land
+/// combat units are near it and no defense operation is under way, start one (AI_OPERATION_CITY_DEFENSE) with
+/// units we already have. The enemy is whoever at war with the city's owner has a city closest to it.
+void CvMilitaryAI::DoDefendCityHint()
+{
+	CvCity* pCity = GetDefendCityHintCity();
+	if (pCity == NULL)
+		return;
+
+	CvPlot* pPlot = pCity->plot();
+	m_pPlayer->GetTacticalAI()->AddFocusArea(pPlot, 3, 2);
+
+	// our land combat units already near the city
+	int iNear = 0;
+	int iLoop = 0;
+	for (CvUnit* pLoopUnit = m_pPlayer->firstUnit(&iLoop); pLoopUnit != NULL; pLoopUnit = m_pPlayer->nextUnit(&iLoop))
+	{
+		if (pLoopUnit->getDomainType() == DOMAIN_LAND && pLoopUnit->IsCombatUnit() && plotDistance(*pLoopUnit->plot(), *pPlot) <= 3)
+			iNear++;
+	}
+
+	PlayerTypes eCityOwner = pCity->getOwner();
+	PlayerTypes eEnemy = NO_PLAYER;
+	bool bWeAreAtWar = false;
+	int iBestDistance = INT_MAX;
+	for (int iI = 0; iI < MAX_CIV_PLAYERS; iI++)
+	{
+		PlayerTypes eLoop = (PlayerTypes)iI;
+		CvPlayer& kLoop = GET_PLAYER(eLoop);
+		if (!kLoop.isAlive() || kLoop.getNumCities() <= 0 || !GET_PLAYER(eCityOwner).IsAtWarWith(eLoop))
+			continue;
+		int iDistance = kLoop.GetCityDistanceInPlots(pPlot);
+		if (iDistance < iBestDistance)
+		{
+			iBestDistance = iDistance;
+			eEnemy = eLoop;
+		}
+	}
+	if (eEnemy != NO_PLAYER)
+		bWeAreAtWar = m_pPlayer->IsAtWarWith(eEnemy);
+
+	CvString strEnemy = "nobody";
+	if (eEnemy != NO_PLAYER)
+		strEnemy = GET_PLAYER(eEnemy).getCivilizationShortDescription();
+	CvString strWar;
+	if (!bWeAreAtWar)
+		strWar = CvString::format("; the AI is not at war with %s, so its units can only hold ground", strEnemy.c_str());
+
+	CvAIOperation* pOp = m_pPlayer->getFirstAIOperationOfType(AI_OPERATION_CITY_DEFENSE, NO_PLAYER, pPlot);
+	if (pOp == NULL && iNear < 3)
+	{
+		if (eEnemy == NO_PLAYER)
+		{
+			m_strDefendCityHintStatus = CvString::format("%d units near %s; no operation: nobody is at war with the city's owner", iNear, pCity->getNameNoSpace().c_str());
+			return;
+		}
+		pOp = m_pPlayer->addAIOperation(AI_OPERATION_CITY_DEFENSE, 0, eEnemy, pCity);
+		LogWarTargetHint(CvString::format("defend city hint: %s operation for %s against %s", pOp ? "started" : "could not start", pCity->getNameNoSpace().c_str(), strEnemy.c_str()));
+		if (pOp == NULL)
+		{
+			m_strDefendCityHintStatus = CvString::format("%d units near %s; no operation: not enough healthy spare land units within reach of the AI's closest city%s", iNear, pCity->getNameNoSpace().c_str(), strWar.c_str());
+			return;
+		}
+	}
+
+	if (pOp != NULL)
+	{
+		size_t iUnits = 0;
+		for (size_t i = 0; pOp->GetArmy(i) != NULL; i++)
+			iUnits += pOp->GetArmy(i)->GetNumSlotsFilled();
+		m_strDefendCityHintStatus = CvString::format("operation %d %s, %d units in it, %d units near %s, enemy %s%s",
+			pOp->GetID(), DefendOpStateName(pOp->GetOperationState()), (int)iUnits, iNear, pCity->getNameNoSpace().c_str(), strEnemy.c_str(), strWar.c_str());
+	}
+	else
+		m_strDefendCityHintStatus = CvString::format("holding: %d units near %s, enemy %s%s", iNear, pCity->getNameNoSpace().c_str(), strEnemy.c_str(), strWar.c_str());
 }
 
 size_t CvMilitaryAI::UpdateAttackTargets()
