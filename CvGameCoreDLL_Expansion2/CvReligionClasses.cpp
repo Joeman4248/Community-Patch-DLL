@@ -1873,6 +1873,29 @@ void CvGameReligions::SetHolyCity(ReligionTypes eReligion, const CvCity* pkHolyC
 	}
 }
 
+/// House rule: rename a founded religion (Lua Game.SetReligionCustomName)
+bool CvGameReligions::SetReligionCustomName(ReligionTypes eReligion, const char* szName)
+{
+	if(eReligion <= RELIGION_PANTHEON || szName == NULL)
+		return false;
+
+	ReligionList::iterator it;
+	for(it = m_CurrentReligions.begin(); it != m_CurrentReligions.end(); it++)
+	{
+		if(it->m_eReligion == eReligion)
+		{
+			if(strlen(szName) >= sizeof(it->m_szCustomName))
+				return false;
+
+			strcpy_s(it->m_szCustomName, szName);
+			GC.GetEngineUserInterface()->setDirty(CityInfo_DIRTY_BIT, true);
+			GC.GetEngineUserInterface()->setDirty(GameData_DIRTY_BIT, true);
+			return true;
+		}
+	}
+	return false;
+}
+
 /// Switch founder for a religion (useful for scenario scripting)
 void CvGameReligions::SetFounder(ReligionTypes eReligion, PlayerTypes eFounder)
 {

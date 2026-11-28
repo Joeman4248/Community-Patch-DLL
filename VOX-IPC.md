@@ -222,6 +222,15 @@ the AI's. Built on the AI's own `AI_OPERATION_CITY_DEFENSE` (`CvAIOperationDefen
   (`SAVE_VERSION_DEFEND_CITY_HINTS`). Saves written with this DLL and the option on can't be read by earlier
   hint DLLs (69ffc3d9, 227b9ecab, e8976eedd); older saves still load.
 
+## Lua: rename a founded religion (2026-11-28, branch `religion-custom-name`)
+
+Lua could only name a religion when founding it (`Game.FoundReligion(..., szCustomName, ...)`). This adds
+`Game.SetReligionCustomName(iReligion, sName)` -> bool (`CvGameReligions::SetReligionCustomName`). It sets
+`CvReligion::m_szCustomName`, which `Game.GetReligionName` and the religion UI already prefer over the default text
+key. False for `NO_RELIGION`, the pantheon, a religion not yet founded, or a name of 128 bytes or more. No option:
+it is a scripting call only, the AI never uses it. The name is already part of the saved religion data, so it
+persists in saves with no save-version change; passing `""` restores the default name.
+
 ## Build
 
 ```

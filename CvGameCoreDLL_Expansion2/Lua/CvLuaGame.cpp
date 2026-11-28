@@ -387,6 +387,7 @@ void CvLuaGame::RegisterMembers(lua_State* L)
 	Method(GetNumReligionsFounded);
 	Method(GetHolyCityForReligion);
 	Method(GetReligionName);
+	Method(SetReligionCustomName);
 	Method(GetFounderBenefitsReligion);
 
 	Method(FoundPantheon);
@@ -2993,6 +2994,15 @@ int CvLuaGame::lGetHolyCityForReligion(lua_State* L)
 		lua_pushnil(L);
 	}
 
+	return 1;
+}
+//------------------------------------------------------------------------------
+// House rule: Game.SetReligionCustomName(iReligion, sName) -> bool
+int CvLuaGame::lSetReligionCustomName(lua_State* L)
+{
+	const ReligionTypes eReligion = static_cast<ReligionTypes>(luaL_checkint(L, 1));
+	const char* szName = luaL_checkstring(L, 2);
+	lua_pushboolean(L, GC.getGame().GetGameReligions()->SetReligionCustomName(eReligion, szName));
 	return 1;
 }
 //------------------------------------------------------------------------------

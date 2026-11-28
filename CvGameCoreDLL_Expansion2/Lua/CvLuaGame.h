@@ -371,6 +371,7 @@ protected:
 	static int lBeliefIsInReligion(lua_State* L);
 	static int lGetHolyCityForReligion(lua_State* L);
 	static int lGetReligionName(lua_State* L);
+	static int lSetReligionCustomName(lua_State* L);
 	static int lGetFounderBenefitsReligion(lua_State* L);
 
 	static int lFoundPantheon(lua_State* L);

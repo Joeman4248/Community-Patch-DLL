@@ -189,6 +189,7 @@ public:
 	ReligionTypes GetHolyCityReligion(const CvCity* pkTestCity) const;
 	void SetHolyCity(ReligionTypes eReligion, const CvCity* pkHolyCity);
 	void SetFounder(ReligionTypes eReligion, PlayerTypes eFounder);
+	bool SetReligionCustomName(ReligionTypes eReligion, const char* szName);
 
 	void SetFoundYear(ReligionTypes eReligion, int iValue);
 	int GetFoundYear(ReligionTypes eReligion);
